@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+cd "$root"
+
+skills=(
+  "skills/engineering/think"
+  "skills/engineering/check"
+  "skills/engineering/hunt"
+  "skills/engineering/read"
+  "skills/engineering/design"
+  "skills/automation/handoff"
+  "skills/engineering/grill-with-docs"
+)
+
+for skill_dir in "${skills[@]}"; do
+  test -f "$skill_dir/SKILL.md"
+done
+
+for runtime in .agent .claude; do
+  for skill_dir in "${skills[@]}"; do
+    skill_name="$(basename "$skill_dir")"
+    link="$runtime/skills/$skill_name"
+    test -L "$link"
+    test -e "$link/SKILL.md"
+  done
+done
+
+if rg -n 'when_to_use|dispatch_intent|Triggers on|Use when users ask' skills templates README.md; then
+  echo "禁止出现自动触发式元数据或说明" >&2
+  exit 1
+fi
+
+python3 - <<'PY'
+from pathlib import Path
+
+for path in sorted(Path("skills").glob("*/*/SKILL.md")):
+    text = path.read_text(encoding="utf-8")
+    if not text.startswith("---\n"):
+        raise SystemExit(f"{path}: missing frontmatter")
+    try:
+        _, yaml, _ = text.split("---\n", 2)
+    except ValueError:
+        raise SystemExit(f"{path}: invalid frontmatter")
+    keys = [line.split(":", 1)[0].strip() for line in yaml.splitlines() if line.strip()]
+    if keys != ["name", "description"]:
+        raise SystemExit(f"{path}: frontmatter keys must be exactly name, description")
+    fields = {}
+    for line in yaml.splitlines():
+        if line.strip():
+            key, value = line.split(":", 1)
+            fields[key.strip()] = value.strip()
+    name = fields["name"]
+    expected = (
+        f"Only use when the user explicitly invokes `/{name}`, `${name}`, "
+        f"or asks to use the {name} skill. Do not trigger automatically from ordinary task wording."
+    )
+    if fields["description"] != expected:
+        raise SystemExit(f"{path}: description must match explicit invocation wording")
+PY
