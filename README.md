@@ -26,6 +26,14 @@ $check 检查这次改动是否可以交付
 使用 handoff skill 生成交接文档
 ```
 
+## 添加到本地
+
+可以用 `npx skills add` 从当前仓库添加：
+
+```bash
+npx skills add https://github.com/huangkairan/skills
+```
+
 ## 软链安装
 
 仓库内维护两组软链：
